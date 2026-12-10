@@ -62,6 +62,7 @@ jobs:
           bash scripts/okxl-mac-arm64-prepare.sh
           git add plugins/okxl-gigaam-stt/wheelhouse-macos-arm64-py314.sha256
           git -c user.name='OKXL build' -c user.email='build@localhost' commit -m 'Pin verified Mac arm64 wheelhouse'
+          echo "HERMES_BUILD_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           df -h .
       - name: Stage bundled backend and build Desktop
         shell: bash
