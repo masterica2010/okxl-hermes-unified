@@ -52,6 +52,7 @@ jobs:
           npm install --global pnpm@12.15.0
           python -m pip install setuptools==84.2.1 wheel==0.45.1
           pnpm install --frozen-lockfile
+          node scripts/build/electron-runtime.mjs --source .
           echo "HERMES_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
       - name: Prepare and import Mac GigaAM runtime
         shell: bash
