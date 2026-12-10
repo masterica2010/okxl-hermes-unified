@@ -36,6 +36,7 @@ jobs:
           git -C source apply --check "$RUNNER_TEMP/okxl-v1-source.patch"
           git -C source apply "$RUNNER_TEMP/okxl-v1-source.patch"
           git -C source add -A
+          git -C source add -f apps/desktop/src/plugins/hermes-bots/okxl-panel.js apps/desktop/src/plugins/hermes-bots/okxl-panel.d.ts
           git -C source -c user.name='OKXL build' -c user.email='build@localhost' commit -m 'OKXL office 1.0 candidate source'
       - uses: actions/setup-node@v4
         with:
