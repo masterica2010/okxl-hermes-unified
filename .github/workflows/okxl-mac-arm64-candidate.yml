@@ -1,0 +1,117 @@
+name: OKXL office 1.0 macOS arm64 candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 330
+    env:
+      OKXL_RELEASE_VERSION: '1.0.0'
+      OKXL_HERMES_BASE_VERSION: '1.0.0'
+      HERMES_DESKTOP_VARIANT: bundled
+      VITE_OKXL_BRAND: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm runner and source patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Darwin
+          test "$(uname -m)" = arm64
+          echo '0F5C59799916D49FAC9B352D70131AAB7237A550BCACAAF77B171741153C3666  okxl-v1-source-patch.zip' | shasum -a 256 -c -
+          unzip -p okxl-v1-source-patch.zip okxl-v1-source.patch > "$RUNNER_TEMP/okxl-v1-source.patch"
+          echo '06D5092ED1993A0A4B783F121E009117970FC7DD45CE30306BBCECCD4B103313  '"$RUNNER_TEMP"'/okxl-v1-source.patch' | shasum -a 256 -c -
+          df -h .
+      - name: Apply pinned OKXL source to official Hermes v1
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/NousResearch/hermes-agent.git source
+          git -C source fetch --depth 1 origin 2e0157dd930767521e3f9ed1a7f61a7b59a0576d
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = 2e0157dd930767521e3f9ed1a7f61a7b59a0576d
+          git -C source apply --check "$RUNNER_TEMP/okxl-v1-source.patch"
+          git -C source apply "$RUNNER_TEMP/okxl-v1-source.patch"
+          git -C source add -A
+          git -C source -c user.name='OKXL build' -c user.email='build@localhost' commit -m 'OKXL office 1.0 candidate source'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.12.1'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14.9'
+      - name: Install pinned build tools and dependencies
+        shell: bash
+        working-directory: source
+        run: |
+          set -euo pipefail
+          npm install --global pnpm@12.15.0
+          python -m pip install setuptools==84.2.1 wheel==0.45.1
+          pnpm install --frozen-lockfile
+          echo "HERMES_PYTHON=$(command -v python)" >> "$GITHUB_ENV"
+      - name: Prepare and import Mac GigaAM runtime
+        shell: bash
+        working-directory: source
+        run: |
+          set -euo pipefail
+          bash scripts/okxl-mac-arm64-prepare.sh
+          git add plugins/okxl-gigaam-stt/wheelhouse-macos-arm64-py314.sha256
+          git -c user.name='OKXL build' -c user.email='build@localhost' commit -m 'Pin verified Mac arm64 wheelhouse'
+          df -h .
+      - name: Stage bundled backend and build Desktop
+        shell: bash
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python scripts/bundles/stage.py --out apps/desktop/build/agent-payload --cache .cache/okxl-uv-build --ref HEAD
+          pnpm --dir apps/desktop run build
+          df -h .
+      - name: Build and verify unpacked Mac app
+        shell: bash
+        working-directory: source
+        run: |
+          set -euo pipefail
+          pnpm --dir apps/desktop run builder --mac --dir --arm64 --config.directories.output=release-okxl-mac
+          app="$(find apps/desktop/release-okxl-mac -maxdepth 3 -type d -name '*.app' -print -quit)"
+          test -n "$app"
+          echo "OKXL_MAC_APP=$(cd "$(dirname "$app")" && pwd)/$(basename "$app")" >> "$GITHUB_ENV"
+          payload="$app/Contents/Resources/agent-payload"
+          test -f "$payload/manifest.json"
+          test -f "$app/Contents/Resources/install-stamp.json"
+          file "$app/Contents/MacOS/OKXL офис" | grep -q arm64
+          "$payload/venv/bin/python" -c 'import torch, torchaudio, gigaam, onnxruntime, sentencepiece, soundfile; print("Mac arm64 imports OK")'
+          (cd "$payload/models/GigaAM" && shasum -a 256 -c "$GITHUB_WORKSPACE/source/plugins/okxl-gigaam-stt/models.sha256")
+          df -h .
+      - name: Package DMG and ZIP from verified app
+        shell: bash
+        working-directory: source
+        run: |
+          set -euo pipefail
+          pnpm --dir apps/desktop run builder --mac dmg zip --arm64 --prepackaged "$OKXL_MAC_APP" --config.directories.output=release-okxl-mac
+          cd apps/desktop/release-okxl-mac
+          shasum -a 256 ./*.dmg ./*.zip > SHA256SUMS
+          ls -lh ./*.dmg ./*.zip SHA256SUMS
+      - name: Save verified files in a private draft release
+        shell: bash
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          root = Path('apps/desktop/release-okxl-mac')
+          for path in [*root.glob('*.dmg'), *root.glob('*.zip')]:
+              if path.stat().st_size >= 2 * 1024**3:
+                  raise SystemExit(f'Release asset exceeds GitHub 2 GiB limit: {path}')
+          PY
+          gh release create okxl-v1.0-mac-arm64-candidate \
+            apps/desktop/release-okxl-mac/*.dmg \
+            apps/desktop/release-okxl-mac/*.zip \
+            apps/desktop/release-okxl-mac/SHA256SUMS \
+            --draft --target "$GITHUB_SHA" \
+            --title 'OKXL офис 1.0 — macOS arm64 тестовый кандидат' \
+            --notes 'Неподписанная Mac-проба на базе Hermes v1.0.0. Техническая проверка Mac runner не заменяет проверку знакомой.'
