@@ -1,0 +1,18 @@
+diff --git a/apps/desktop/electron-builder.config.cjs b/apps/desktop/electron-builder.config.cjs
+index 09f7d937..8db2597d 100644
+--- a/apps/desktop/electron-builder.config.cjs
++++ b/apps/desktop/electron-builder.config.cjs
+@@ -205,7 +205,12 @@ module.exports = {
+       NSAppleEventsUsageDescription: `${displayName} uses Apple Events to automate apps you explicitly ask it to control.`
+     },
+     target: ['dmg', 'zip'],
+-    sign: okxlVersion ? null : createMacSigner({
++    sign: okxlVersion ? {
++      identity: '-',
++      entitlements: path.join(__dirname, 'electron/entitlements.mac.plist'),
++      entitlementsInherit: path.join(__dirname, 'electron/entitlements.mac.inherit.plist'),
++      hardenedRuntime: true
++    } : createMacSigner({
+       entitlements: path.join(__dirname, 'electron/entitlements.mac.plist'),
+       entitlementsInherit: path.join(__dirname, 'electron/entitlements.mac.inherit.plist'),
+       hardenedRuntime: true,
