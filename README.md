@@ -1,6 +1,10 @@
 # OKXL
 
-OKXL combines a Desktop app and local backend based on official Hermes v0.23.6.
+**OKXL Офис 1.0** основан на **Hermes v1.0.0**.
+
+## История: тестовый выпуск OKXL 0.1.1
+
+Этот выпуск был основан на Hermes v0.23.6.
 
 [OKXL 0.1.1 Windows x64 test candidate](https://github.com/masterica2010/okxl-hermes-unified/releases/tag/okxl-v0.1.1) includes the installer, update feed, component manifest and checksums. The installer contains Desktop, local backend, tools, extensions and GigaAM model; a previous Hermes, Python or Node installation is not required. If a suitable Microsoft Visual C++ Runtime is missing, OKXL downloads the verified installer from Microsoft on first launch. This needs Internet access and may request administrator permission.
 
